@@ -15,6 +15,13 @@ const SYSTEM_ACCOUNTS = [
     normalBalance: "DEBIT",
   },
   {
+  code: "1002",
+  name: "دارایی تتری شبیه‌سازی‌شده",
+  type: "ASSET",
+  currency: "USDT",
+  normalBalance: "DEBIT",
+},
+  {
     code: "2001",
     name: "بدهی تومانی به کاربران",
     type: "LIABILITY",
@@ -35,6 +42,13 @@ const SYSTEM_ACCOUNTS = [
     currency: "TOMAN",
     normalBalance: "CREDIT",
   },
+  {
+  code: "3001",
+  name: "سرمایه مالک",
+  type: "EQUITY",
+  currency: "TOMAN",
+  normalBalance: "CREDIT",
+},
   {
     code: "4001",
     name: "درآمد کارمزد",

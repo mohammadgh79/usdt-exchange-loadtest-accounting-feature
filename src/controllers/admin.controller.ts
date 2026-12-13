@@ -1,14 +1,17 @@
 
 import type { Response } from "express";
 import type { AuthRequest } from "../middlewares/auth.middlewares.js";
-import { getAdminTransactionAnalytics } from "../services/analytics.service.js";
-import { asyncHandler } from "../utils/asyncHandler.js";
-import { AppError } from "../utils/AppError.js";
+
+import { getAdminTransactionAnalytics, getAdminAnalyticsOverview, } from "../services/analytics.service.js";
+import { getAccountingReport } from "../services/accounting-report.service.js";
 
 import {
   getTransactionLimits,
   updateTransactionLimits,
 } from "../services/transaction-limit.service.js";
+
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { AppError } from "../utils/AppError.js";
 
 export const getAdminTransactionLimits = asyncHandler(
   async (_req: AuthRequest, res: Response) => {
@@ -41,7 +44,6 @@ export const updateAdminTransactionLimits = asyncHandler(
     });
   },
 );
-import { getAdminAnalyticsOverview } from "../services/analytics.service.js";
 
 export const getAdminAnalytics = asyncHandler(
   async (_req: AuthRequest, res: Response) => {
@@ -82,8 +84,11 @@ export const getAdminTransactionAnalyticsReport = asyncHandler(
     if (fromDate > toDate) {
       throw new AppError("تاریخ شروع نباید بعد از تاریخ پایان باشد.", 400);
     }
+
     const reportRangeDays =
-     (toDate.getTime() - fromDate.getTime()) / (24 * 60 * 60 * 1000) + 1;
+      (toDate.getTime() - fromDate.getTime()) /
+        (24 * 60 * 60 * 1000) +
+      1;
 
     if (reportRangeDays > 90) {
       throw new AppError("بازه گزارش نمی‌تواند بیشتر از ۹۰ روز باشد.", 400);
@@ -98,6 +103,16 @@ export const getAdminTransactionAnalyticsReport = asyncHandler(
 
     res.json({
       analytics,
+    });
+  },
+);
+
+export const getAdminAccountingReport = asyncHandler(
+  async (_req: AuthRequest, res: Response) => {
+    const report = await getAccountingReport();
+
+    res.json({
+      report,
     });
   },
 );

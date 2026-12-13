@@ -15,6 +15,7 @@ import {
   updateAdminTransactionLimits,
   getAdminTransactionAnalyticsReport,
   getAdminAnalytics,
+  getAdminAccountingReport,
 } from "../controllers/admin.controller.js";
 
 
@@ -51,5 +52,11 @@ router.get(
   requirePermission("analytics:read"),
   getAdminTransactionAnalyticsReport,
 );
-
+router.get(
+  "/accounting/report",
+  protect,
+  adminOnly,
+  requirePermission("analytics:read"),
+  getAdminAccountingReport,
+);
 export default router;

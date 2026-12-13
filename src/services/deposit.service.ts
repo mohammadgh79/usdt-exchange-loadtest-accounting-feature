@@ -153,6 +153,17 @@ async function createDepositJournalEntry(
       500,
     );
   }
+  if (
+  assetAccount.type !== "ASSET" ||
+  assetAccount.normalBalance !== "DEBIT" ||
+  liabilityAccount.type !== "LIABILITY" ||
+  liabilityAccount.normalBalance !== "CREDIT"
+) {
+  throw new AppError(
+    "Accounting system account configuration is invalid",
+    500,
+  );
+}
 
   const amountString = amount.toFixed(0);
 

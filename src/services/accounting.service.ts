@@ -2,6 +2,7 @@
 import mongoose, { Types } from "mongoose";
 import { Decimal } from "decimal.js";
 
+import { Order } from "../models/order.model.js";
 import { Account } from "../models/account.model.js";
 import { JournalEntry } from "../models/journal-entry.model.js";
 import { JournalLine } from "../models/journal-line.model.js";
@@ -138,6 +139,50 @@ function getRequiredAccount(
   return account;
 }
 
+// بررسی تطابق مبالغ ورودی حسابداری با اطلاعات ذخیره‌شده در Order
+async function validateOrderAmounts(
+  input: CreateBuyJournalEntryInput | CreateSellJournalEntryInput,
+  sourceType: "BUY" | "SELL",
+  session: mongoose.ClientSession,
+) {
+  const order = await Order.findOne({
+    transactionId: input.transactionId,
+    type: sourceType,
+    status: "COMPLETED",
+  }).session(session);
+
+  if (!order) {
+    throw new Error("سفارش تکمیل‌شده متناظر با تراکنش پیدا نشد");
+  }
+
+  const checks = [
+    new Decimal(order.amount.toString()).eq(input.amountUSDT),
+    new Decimal(order.total.toString()).eq(input.totalToman),
+    new Decimal(order.fee.toString()).eq(input.feeToman),
+    new Decimal(order.tax.toString()).eq(input.taxToman),
+    new Decimal(order.finalAmount.toString()).eq(
+      input.finalAmountToman,
+    ),
+  ];
+
+  if (checks.some((isValid) => !isValid)) {
+    throw new Error(
+      "مبالغ ورودی حسابداری با اطلاعات سفارش مطابقت ندارند",
+    );
+  }
+
+  // کنترل محاسبه مبلغ کل با قیمت ثبت‌شده هنگام انجام سفارش
+  const calculatedTotal = new Decimal(order.price.toString())
+    .mul(new Decimal(order.amount.toString()))
+    .toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+
+  if (!calculatedTotal.eq(order.total.toString())) {
+    throw new Error("مبلغ کل سفارش با قیمت و مقدار آن مطابقت ندارد");
+  }
+
+  return order;
+}
+
 export async function createJournalEntry(
   input: CreateJournalEntryInput,
   session: mongoose.ClientSession,
@@ -156,6 +201,46 @@ export async function createJournalEntry(
     throw new Error(
       "تراکنش مبدأ برای ثبت سند حسابداری معتبر نیست",
     );
+  }
+
+  // کنترل ارتباط Order و Transaction برای خرید و فروش
+  if (sourceType === "BUY" || sourceType === "SELL") {
+    if (!sourceTransaction.orderId) {
+      throw new Error("شناسه سفارش در تراکنش وجود ندارد");
+    }
+
+    const order = await Order.findOne({
+      _id: sourceTransaction.orderId,
+      transactionId: sourceTransaction._id,
+      type: sourceType,
+      status: "COMPLETED",
+    }).session(session);
+
+    if (!order) {
+      throw new Error(
+        "سفارش متناظر با تراکنش معتبر یا تکمیل‌شده نیست",
+      );
+    }
+
+    if (
+      !new Decimal(sourceTransaction.amountUSDT.toString()).eq(
+        order.amount.toString(),
+      )
+    ) {
+      throw new Error(
+        "مقدار USDT تراکنش با سفارش مطابقت ندارد",
+      );
+    }
+
+    if (
+      !new Decimal(sourceTransaction.amountToman.toString()).eq(
+        order.finalAmount.toString(),
+      )
+    ) {
+      throw new Error(
+        "مبلغ تومانی تراکنش با سفارش مطابقت ندارد",
+      );
+    }
   }
 
   if (!Array.isArray(lines) || lines.length < 2) {
@@ -190,10 +275,11 @@ export async function createJournalEntry(
       throw new Error("مبلغ ردیف تومانی معتبر نیست");
     }
 
-    if (
-      line.currency !== "TOMAN" &&
-      line.currency !== "USDT"
-    ) {
+    if (line.currency === "USDT") {
+      if (amount.decimalPlaces() > 6) {
+        throw new Error("تعداد اعشار USDT معتبر نیست");
+      }
+    } else if (line.currency !== "TOMAN") {
       throw new Error("ارز ردیف حسابداری معتبر نیست");
     }
 
@@ -250,10 +336,36 @@ export async function createJournalEntry(
   for (const line of lines) {
     const account = accountMap.get(line.accountId.toString());
 
-    if (!account || account.currency !== line.currency) {
-      throw new Error(
-        "ارز ردیف با ارز حساب مطابقت ندارد",
-      );
+    if (!account) {
+      throw new Error("حساب حسابداری معتبر نیست");
+    }
+
+    if (account.currency !== line.currency) {
+      throw new Error("ارز ردیف با ارز حساب مطابقت ندارد");
+    }
+
+    if (
+      !["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"].includes(
+        account.type,
+      )
+    ) {
+      throw new Error("نوع حساب حسابداری معتبر نیست");
+    }
+
+    if (
+      (account.type === "ASSET" || account.type === "EXPENSE") &&
+      account.normalBalance !== "DEBIT"
+    ) {
+      throw new Error("ماهیت حساب بدهکار معتبر نیست");
+    }
+
+    if (
+      (account.type === "LIABILITY" ||
+        account.type === "EQUITY" ||
+        account.type === "REVENUE") &&
+      account.normalBalance !== "CREDIT"
+    ) {
+      throw new Error("ماهیت حساب بستانکار معتبر نیست");
     }
   }
 
@@ -314,6 +426,8 @@ export async function createBuyJournalEntry(
       "محاسبات سند حسابداری خرید معتبر نیست",
     );
   }
+
+  await validateOrderAmounts(input, "BUY", session);
 
   const accountMap = await getSystemAccounts(
     ["2001", "2002", "2003", "4001"],
@@ -382,6 +496,8 @@ export async function createSellJournalEntry(
       "محاسبات سند حسابداری فروش معتبر نیست",
     );
   }
+
+  await validateOrderAmounts(input, "SELL", session);
 
   const accountMap = await getSystemAccounts(
     ["2001", "2002", "2003", "4001"],

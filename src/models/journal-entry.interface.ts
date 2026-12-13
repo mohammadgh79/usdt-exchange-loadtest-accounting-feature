@@ -5,10 +5,11 @@ export type JournalSourceType =
   | "BUY"
   | "SELL"
   | "DEPOSIT"
-  | "WITHDRAW";
+  | "WITHDRAW"
+  | "OPENING_BALANCE";
 
 export interface IJournalEntry {
-  transactionId: Types.ObjectId;
+  transactionId?: Types.ObjectId;
   sourceType: JournalSourceType;
   description: string;
   totalDebitToman: Types.Decimal128;
