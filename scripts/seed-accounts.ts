@@ -4,8 +4,10 @@ import dotenv from "dotenv";
 
 import { Account } from "../src/models/account.model.js";
 
-dotenv.config();
-
+dotenv.config({
+  path: ".env.loadtest",
+  override: true,
+});
 const SYSTEM_ACCOUNTS = [
   {
     code: "1001",
@@ -72,9 +74,15 @@ async function seedAccounts(): Promise<void> {
   }
 
   try {
-    await mongoose.connect(mongoUri, {
-      dbName: "usdt_exchange",
-    });
+   const dbName = process.env.MONGODB_DB_NAME;
+
+if (dbName !== "usdt_exchange_loadtest") {
+  throw new Error("Unsafe database. Load test database required.");
+}
+
+await mongoose.connect(mongoUri, {
+  dbName,
+});   
 
     for (const account of SYSTEM_ACCOUNTS) {
       await Account.findOneAndUpdate(

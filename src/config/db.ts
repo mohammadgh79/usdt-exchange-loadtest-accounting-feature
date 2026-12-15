@@ -14,7 +14,7 @@ export const connectDB = async () => {
     }
 
     await mongoose.connect(uri, {
-    dbName: "usdt_exchange",
+    dbName: process.env.MONGODB_DB_NAME || "usdt_exchange",
     });
     console.log('MongoDB connected successfully');
     console.log('Connected database:', mongoose.connection.name);
