@@ -154,7 +154,6 @@ async function buildMigrationPlan(sourceUsers, sourceWallets, targetDb, session)
             userId: newUserId,
             amountToman: tomanBalance,
             amountUSDT: usdtBalance,
-            transactions: [],
             createdAt: getDate(wallet.createdAt),
             updatedAt: getDate(wallet.updatedAt),
         });

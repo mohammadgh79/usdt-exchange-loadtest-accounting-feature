@@ -1,5 +1,5 @@
 
-import { Schema, model,Types } from "mongoose";
+import { Schema, model, Types } from "mongoose";
 import type { IWallet } from "./wallet.interface.js";
 
 const walletSchema = new Schema<IWallet>(
@@ -22,13 +22,6 @@ const walletSchema = new Schema<IWallet>(
       required: true,
       default: () => Types.Decimal128.fromString("0"),
     },
-
-    transactions: [
-      {
-        type: Schema.Types.ObjectId,
-        ref: "Transaction",
-      },
-    ],
   },
   {
     timestamps: true,

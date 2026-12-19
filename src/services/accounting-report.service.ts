@@ -3,6 +3,8 @@ import { Decimal } from "decimal.js";
 
 import { Account } from "../models/account.model.js";
 import { JournalLine } from "../models/journal-line.model.js";
+import { JournalEntry } from "../models/journal-entry.model.js";
+import { Wallet } from "../models/wallet.model.js";
 
 interface AggregatedAccountTotals {
   _id: unknown;
@@ -28,7 +30,7 @@ function formatAmount(value: Decimal): string {
 }
 
 export async function getAccountingReport() {
-  const [accounts, accountTotals, trialResults] = await Promise.all([
+  const [accounts, accountTotals, trialResults, wallets, journalCounts, recentEntries] = await Promise.all([
     Account.find({})
       .select("code name type currency normalBalance isActive")
       .sort({ code: 1 })
@@ -38,24 +40,8 @@ export async function getAccountingReport() {
       {
         $group: {
           _id: "$accountId",
-          debit: {
-            $sum: {
-              $cond: [
-                { $eq: ["$side", "DEBIT"] },
-                "$baseAmountToman",
-                0,
-              ],
-            },
-          },
-          credit: {
-            $sum: {
-              $cond: [
-                { $eq: ["$side", "CREDIT"] },
-                "$baseAmountToman",
-                0,
-              ],
-            },
-          },
+          debit: { $sum: { $cond: [{ $eq: ["$side", "DEBIT"] }, "$baseAmountToman", 0] } },
+          credit: { $sum: { $cond: [{ $eq: ["$side", "CREDIT"] }, "$baseAmountToman", 0] } },
         },
       },
     ]),
@@ -64,28 +50,70 @@ export async function getAccountingReport() {
       {
         $group: {
           _id: null,
-          debit: {
-            $sum: {
-              $cond: [
-                { $eq: ["$side", "DEBIT"] },
-                "$baseAmountToman",
-                0,
-              ],
-            },
-          },
-          credit: {
-            $sum: {
-              $cond: [
-                { $eq: ["$side", "CREDIT"] },
-                "$baseAmountToman",
-                0,
-              ],
-            },
-          },
+          debit: { $sum: { $cond: [{ $eq: ["$side", "DEBIT"] }, "$baseAmountToman", 0] } },
+          credit: { $sum: { $cond: [{ $eq: ["$side", "CREDIT"] }, "$baseAmountToman", 0] } },
         },
       },
     ]),
+
+    Wallet.aggregate<{ totalToman: unknown; totalUSDT: unknown; walletCount: number }>([
+      {
+        $group: {
+          _id: null,
+          totalToman: { $sum: "$amountToman" },
+          totalUSDT: { $sum: "$amountUSDT" },
+          walletCount: { $sum: 1 },
+        },
+      },
+    ]),
+
+    JournalEntry.aggregate<{ _id: string; count: number; totalDebitToman: unknown; totalCreditToman: unknown }>([
+      {
+        $group: {
+          _id: "$sourceType",
+          count: { $sum: 1 },
+          totalDebitToman: { $sum: "$totalDebitToman" },
+          totalCreditToman: { $sum: "$totalCreditToman" },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]),
+
+    JournalEntry.find({})
+      .select("sourceType description totalDebitToman totalCreditToman createdAt")
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .lean(),
   ]);
+
+  const usdtLiabilityAccount = accounts.find((account) => account.code === "2002");
+  const tomanLiabilityAccount = accounts.find((account) => account.code === "2001");
+
+  const [usdtLedgerLines] = usdtLiabilityAccount
+    ? await JournalLine.aggregate<{ debit: unknown; credit: unknown }>([
+        { $match: { accountId: usdtLiabilityAccount._id, currency: "USDT" } },
+        {
+          $group: {
+            _id: null,
+            debit: { $sum: { $cond: [{ $eq: ["$side", "DEBIT"] }, "$amount", 0] } },
+            credit: { $sum: { $cond: [{ $eq: ["$side", "CREDIT"] }, "$amount", 0] } },
+          },
+        },
+      ])
+    : [undefined];
+
+  const walletTotals = wallets[0];
+  const walletToman = toDecimal(walletTotals?.totalToman);
+  const walletUSDT = toDecimal(walletTotals?.totalUSDT);
+  const usdtLedgerBalance = toDecimal(usdtLedgerLines?.credit).minus(
+    toDecimal(usdtLedgerLines?.debit),
+  );
+  const tomanAccount = accountTotals.find(
+    (item) => String(item._id) === String(tomanLiabilityAccount?._id),
+  );
+  const tomanLedgerBalance = toDecimal(tomanAccount?.credit).minus(
+    toDecimal(tomanAccount?.debit),
+  );
 
   const totalsByAccount = new Map(
     accountTotals.map((item) => [
@@ -254,6 +282,32 @@ export async function getAccountingReport() {
       netPositionStatus,
     },
 
+    walletReconciliation: {
+      walletCount: walletTotals?.walletCount ?? 0,
+      totalWalletToman: formatAmount(walletToman),
+      tomanLiabilityLedger: formatAmount(tomanLedgerBalance),
+      tomanDifference: formatAmount(walletToman.minus(tomanLedgerBalance)),
+      tomanMatched: walletToman.eq(tomanLedgerBalance),
+      totalWalletUSDT: walletUSDT.toFixed(6),
+      usdtLiabilityLedger: usdtLedgerBalance.toFixed(6),
+      usdtDifference: walletUSDT.minus(usdtLedgerBalance).toFixed(6),
+      usdtMatched: walletUSDT.eq(usdtLedgerBalance),
+      isMatched: walletToman.eq(tomanLedgerBalance) && walletUSDT.eq(usdtLedgerBalance),
+    },
+    journalSummary: journalCounts.map((item) => ({
+      sourceType: item._id,
+      count: item.count,
+      totalDebitToman: formatAmount(toDecimal(item.totalDebitToman)),
+      totalCreditToman: formatAmount(toDecimal(item.totalCreditToman)),
+    })),
+    recentEntries: recentEntries.map((entry) => ({
+      id: String(entry._id),
+      sourceType: entry.sourceType,
+      description: entry.description,
+      totalDebitToman: String(entry.totalDebitToman),
+      totalCreditToman: String(entry.totalCreditToman),
+      createdAt: entry.createdAt,
+    })),
     accounts: accountReports,
   };
 }

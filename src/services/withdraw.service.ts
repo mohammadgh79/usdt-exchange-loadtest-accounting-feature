@@ -305,25 +305,7 @@ export async function createWithdraw(
 
       await transaction.save({ session });
 
-      const finalWallet = await Wallet.findByIdAndUpdate(
-        currentWallet._id,
-        {
-          $push: {
-            transactions: transactionId,
-          },
-        },
-        {
-          session,
-          returnDocument: "after",
-        },
-      );
-
-      if (!finalWallet) {
-        throw new AppError(
-          "به‌روزرسانی کیف پول انجام نشد",
-          500,
-        );
-      }
+      
 
       if (updatedWallet) {
         await createWithdrawJournalEntry(
@@ -334,9 +316,8 @@ export async function createWithdraw(
       }
 
       return {
-        wallet: finalWallet,
-        withdraw,
-        transaction,
+        wallet: updatedWallet ?? currentWallet,withdraw,
+        transaction,  
       };
     });
 

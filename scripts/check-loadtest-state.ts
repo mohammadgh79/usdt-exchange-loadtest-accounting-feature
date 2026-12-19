@@ -2,6 +2,8 @@
 import mongoose from "mongoose";
 import dotenv from "dotenv";
 import { Decimal } from "decimal.js";
+import { mkdir, writeFile } from "node:fs/promises";
+
 import { Account } from "../src/models/account.model.js";
 import { getAccountingReport } from "../src/services/accounting-report.service.js";
 import { Wallet } from "../src/models/wallet.model.js";
@@ -35,17 +37,12 @@ async function main(): Promise<void> {
   }
 
   try {
-    await mongoose.connect(uri, {
-      dbName: DB_NAME,
-    });
+    await mongoose.connect(uri, { dbName: DB_NAME });
 
     if (mongoose.connection.name !== DB_NAME) {
       throw new Error("Connected to an unexpected database.");
     }
 
-    console.log("Database:", mongoose.connection.name);
-
-    // 1. Users and wallets
     const [userCount, wallets] = await Promise.all([
       User.countDocuments({}),
       Wallet.find({}).lean(),
@@ -67,16 +64,86 @@ async function main(): Promise<void> {
       usdtBalances.map((value) => value.toString()),
     );
 
-    const zeroTomanWallets = tomanBalances.filter(
-      (value) => value.isZero(),
-    ).length;
+    const openingEntries = await JournalEntry.countDocuments({
+      sourceType: "OPENING_BALANCE",
+    });
 
-    const zeroUSDTWallets = usdtBalances.filter(
-      (value) => value.isZero(),
-    ).length;
+    const journalLines = await JournalLine.aggregate([
+      {
+        $group: {
+          _id: "$side",
+          total: { $sum: "$baseAmountToman" },
+        },
+      },
+    ]);
 
-    console.log("\nUSER AND WALLET SUMMARY:");
-    console.log({
+    const report = await getAccountingReport();
+
+    const tomanLiabilityAccount = await Account.findOne({
+      code: "2001",
+      isActive: true,
+    });
+
+    const usdtLiabilityAccount = await Account.findOne({
+      code: "2002",
+      isActive: true,
+    });
+
+    if (!tomanLiabilityAccount || !usdtLiabilityAccount) {
+      throw new Error("Required liability accounts not found.");
+    }
+
+    const tomanLedger = report.accounts.find(
+      (account) => account.code === "2001",
+    );
+
+    if (!tomanLedger) {
+      throw new Error("Toman liability account missing from report.");
+    }
+
+    const usdtJournalLines = await JournalLine.find({
+      accountId: usdtLiabilityAccount._id,
+    }).lean();
+
+    let usdtCredit = new Decimal(0);
+    let usdtDebit = new Decimal(0);
+
+    for (const line of usdtJournalLines) {
+      const amount = new Decimal(line.amount.toString());
+
+      if (line.currency !== "USDT") {
+        throw new Error("Unexpected currency in USDT liability account.");
+      }
+
+      if (line.side === "CREDIT") {
+        usdtCredit = usdtCredit.plus(amount);
+      } else if (line.side === "DEBIT") {
+        usdtDebit = usdtDebit.plus(amount);
+      }
+    }
+
+    const usdtLedgerBalance = usdtCredit.minus(usdtDebit);
+
+    const checks = {
+      trialBalanceBalanced: report.trialBalance.isBalanced,
+      accountingEquationBalanced:
+        report.financialPosition.accountingEquationBalanced,
+      openingBalanceEntryCountIsOne: openingEntries === 1,
+      walletCountMatchesUserCount: wallets.length === userCount,
+      allWalletTomanBalancesNonNegative:
+        tomanBalances.every((value) => value.gte(0)),
+      allWalletUSDTBalancesNonNegative:
+        usdtBalances.every((value) => value.gte(0)),
+      tomanLedgerMatchesWallets: new Decimal(tomanLedger.balanceToman)
+        .eq(totalToman),
+      usdtLedgerMatchesWallets: usdtLedgerBalance.eq(totalUSDT),
+    };
+
+    const passed = Object.values(checks).every(Boolean);
+
+    const snapshot = {
+      capturedAt: new Date().toISOString(),
+      database: mongoose.connection.name,
       userCount,
       walletCount: wallets.length,
       totalToman: totalToman.toString(),
@@ -93,129 +160,43 @@ async function main(): Promise<void> {
       maximumUSDT: usdtBalances.length
         ? Decimal.max(...usdtBalances).toString()
         : null,
-      zeroTomanWallets,
-      zeroUSDTWallets,
-    });
-
-    // 2. Opening balance and journal totals
-    const openingEntries = await JournalEntry.countDocuments({
-      sourceType: "OPENING_BALANCE",
-    });
-
-    const journalLines = await JournalLine.aggregate([
-      {
-        $group: {
-          _id: "$side",
-          total: {
-            $sum: "$baseAmountToman",
-          },
-        },
-      },
-    ]);
-
-    console.log("\nJOURNAL SUMMARY:");
-    console.log({
+      negativeTomanWallets: tomanBalances.filter((v) => v.lt(0)).length,
+      negativeUSDTWallets: usdtBalances.filter((v) => v.lt(0)).length,
       openingEntries,
       journalLineTotals: journalLines.map((line) => ({
         side: line._id,
         total: line.total.toString(),
       })),
-    });
+      trialBalance: report.trialBalance,
+      financialPosition: report.financialPosition,
+      accounts: report.accounts,
+      walletVsLedger: {
+        walletToman: totalToman.toString(),
+        tomanLiabilityLedger: tomanLedger.balanceToman,
+        walletUSDT: totalUSDT.toString(),
+        usdtLiabilityCredits: usdtCredit.toString(),
+        usdtLiabilityDebits: usdtDebit.toString(),
+        usdtLiabilityBalance: usdtLedgerBalance.toString(),
+      },
+      checks,
+      passed,
+    };
 
-    // 3. Full accounting report
-    const report = await getAccountingReport();
+    const reportDir = "reports/load-tests/state-checks";
+    await mkdir(reportDir, { recursive: true });
 
-    console.log("\nTRIAL BALANCE:");
-    console.dir(report.trialBalance, { depth: null });
+    const filename = `${reportDir}/${Date.now()}.json`;
 
-    console.log("\nFINANCIAL POSITION:");
-    console.dir(report.financialPosition, { depth: null });
+    await writeFile(filename, JSON.stringify(snapshot, null, 2));
 
-    console.log("\nACCOUNT DETAILS:");
-    console.dir(report.accounts, { depth: null });
+    console.log("\nLOAD TEST STATE");
+    console.log(JSON.stringify(snapshot, null, 2));
+    console.log("\nSaved:", filename);
+    console.log("ALL CHECKS:", passed ? "PASSED" : "FAILED");
 
-   // 4. Wallet vs ledger reconciliation
-
-const tomanLiabilityAccount = await Account.findOne({
-  code: "2001",
-  isActive: true,
-});
-
-const usdtLiabilityAccount = await Account.findOne({
-  code: "2002",
-  isActive: true,
-});
-
-if (!tomanLiabilityAccount || !usdtLiabilityAccount) {
-  throw new Error("Required liability accounts not found.");
-}
-
-const tomanLedger = report.accounts.find(
-  (account) => account.code === "2001",
-);
-
-if (!tomanLedger) {
-  throw new Error("Toman liability account missing from report.");
-}
-
-const usdtJournalLines = await JournalLine.find({
-  accountId: usdtLiabilityAccount._id,
-}).lean();
-
-let usdtCredit = new Decimal(0);
-let usdtDebit = new Decimal(0);
-
-for (const line of usdtJournalLines) {
-  const amount = new Decimal(line.amount.toString());
-
-  if (line.currency !== "USDT") {
-    throw new Error("Unexpected currency in USDT liability account.");
-  }
-
-  if (line.side === "CREDIT") {
-    usdtCredit = usdtCredit.plus(amount);
-  } else if (line.side === "DEBIT") {
-    usdtDebit = usdtDebit.plus(amount);
-  }
-}
-
-const usdtLedgerBalance = usdtCredit.minus(usdtDebit);
-
-const tomanMatches = new Decimal(tomanLedger.balanceToman)
-  .eq(totalToman);
-
-const usdtMatches = usdtLedgerBalance.eq(totalUSDT);
-
-console.log("\nWALLET VS LEDGER RECONCILIATION:");
-
-console.log({
-  walletToman: totalToman.toString(),
-  tomanLiabilityLedger: tomanLedger.balanceToman,
-  tomanMatches,
-
-  walletUSDT: totalUSDT.toString(),
-  usdtLiabilityCredits: usdtCredit.toString(),
-  usdtLiabilityDebits: usdtDebit.toString(),
-  usdtLiabilityBalance: usdtLedgerBalance.toString(),
-  usdtMatches,
-});
-
-  console.log("\nFINAL ACCOUNTING CHECKS:");
-
-  console.log({
-    trialBalanceBalanced: report.trialBalance.isBalanced,
-    accountingEquationBalanced:
-      report.financialPosition.accountingEquationBalanced,
-    openingBalanceEntryCountIsOne: openingEntries === 1,
-    walletCountMatchesUserCount: wallets.length === userCount,
-    allWalletTomanBalancesNonNegative:
-      tomanBalances.every((value) => value.gte(0)),
-    allWalletUSDTBalancesNonNegative:
-      usdtBalances.every((value) => value.gte(0)),
-    tomanLedgerMatchesWallets: tomanMatches,
-    usdtLedgerMatchesWallets: usdtMatches,
-  });
-
+    if (!passed) {
+      process.exitCode = 1;
+    }
   } finally {
     await mongoose.disconnect();
   }

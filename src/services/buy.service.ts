@@ -1,5 +1,4 @@
-
-import mongoose, { Types } from "mongoose";
+﻿import mongoose, { Types } from "mongoose";
 import { Decimal } from "decimal.js";
 
 import { Wallet } from "../models/wallet.model.js";
@@ -229,9 +228,6 @@ export async function buyUsdt(
             amountToman: negativeFinalAmount128,
             amountUSDT: amount128,
           },
-          $push: {
-            transactions: transactionId,
-          },
         },
         {
           session,
@@ -276,10 +272,6 @@ export async function buyUsdt(
           ],
           { session },
         );
-
-        currentWallet.transactions.push(transactionId);
-        await currentWallet.save({ session });
-
         return {
           wallet: currentWallet,
           order,

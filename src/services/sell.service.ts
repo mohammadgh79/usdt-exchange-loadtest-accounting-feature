@@ -248,9 +248,6 @@ export async function sellUsdt(
             amountUSDT: negativeAmount128,
             amountToman: finalAmount128,
           },
-          $push: {
-            transactions: transactionId,
-          },
         },
         {
           session,
@@ -311,9 +308,6 @@ export async function sellUsdt(
           },
           session,
         );
-      } else {
-        currentWallet.transactions.push(transactionId);
-        await currentWallet.save({ session });
       }
 
       return {

@@ -47,8 +47,12 @@ const createAuthRateLimiter = (
 
       next();
     } catch (error) {
-      console.error("Auth rate limiter failed:", error);
-      next(new AppError("سرویس احراز هویت موقتاً در دسترس نیست", 503));
+      next(
+        new AppError(
+          "سرویس احراز هویت موقتاً در دسترس نیست.",
+          503,
+        ),
+      );
     }
   };
 };

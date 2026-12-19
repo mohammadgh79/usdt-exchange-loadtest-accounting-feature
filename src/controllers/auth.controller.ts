@@ -16,7 +16,7 @@ const generateToken = (
   const secret = process.env.JWT_SECRET;
 
   if (!secret) {
-    throw new AppError("تنظیمات احراز هویت سرور کامل نیست", 500);
+    throw new AppError("ØªÙ†Ø¸ÛŒÙ…Ø§Øª Ø§ØØ±Ø§Ø² Ù‡ÙˆÛŒØª Ø³Ø±ÙˆØ± Ú©Ø§Ù…Ù„ Ù†ÛŒØ³Øª", 500);
   }
 
   return jwt.sign({ id: userId, role, permissions }, secret, {
@@ -35,7 +35,7 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
       const existingUser = await User.findOne({ email }).session(session);
 
       if (existingUser) {
-        throw new AppError("این ایمیل قبلاً ثبت‌نام شده", 409);
+        throw new AppError("Ø§ÛŒÙ† Ø§ÛŒÙ…ÛŒÙ„ Ù‚Ø¨Ù„Ø§Ù‹ Ø«Ø¨Øªâ€ŒÙ†Ø§Ù… Ø´Ø¯Ù‡", 409);
       }
 
       const [createdUser] = await User.create(
@@ -44,7 +44,7 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
       );
 
       if (!createdUser) {
-        throw new AppError("خطا در ایجاد حساب کاربری", 500);
+        throw new AppError("Ø®Ø·Ø§ Ø¯Ø± Ø§ÛŒØ¬Ø§Ø¯ ØØ³Ø§Ø¨ Ú©Ø§Ø±Ø¨Ø±ÛŒ", 500);
       }
 
       await Wallet.create(
@@ -53,7 +53,6 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
             userId: createdUser._id,
             amountToman: 0,
             amountUSDT: 0,
-            transactions: [],
           },
         ],
         { session },
@@ -72,7 +71,7 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
       error.keyPattern !== null &&
       "email" in error.keyPattern
     ) {
-      throw new AppError("این ایمیل قبلاً ثبت‌نام شده", 409);
+      throw new AppError("Ø§ÛŒÙ† Ø§ÛŒÙ…ÛŒÙ„ Ù‚Ø¨Ù„Ø§Ù‹ Ø«Ø¨Øªâ€ŒÙ†Ø§Ù… Ø´Ø¯Ù‡", 409);
     }
 
     throw error;
@@ -81,7 +80,7 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
   }
 
   if (!user) {
-    throw new AppError("ثبت‌نام انجام نشد", 500);
+    throw new AppError("Ø«Ø¨Øªâ€ŒÙ†Ø§Ù… Ø§Ù†Ø¬Ø§Ù… Ù†Ø´Ø¯", 500);
   }
 
   const token = generateToken(user.id, user.role, user.permissions ?? []);
@@ -103,7 +102,7 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
   const user = await User.findOne({ email });
 
   if (!user || !(await user.comparePassword(password))) {
-    throw new AppError("ایمیل یا رمز عبور اشتباه است", 401);
+    throw new AppError("Ø§ÛŒÙ…ÛŒÙ„ ÛŒØ§ Ø±Ù…Ø² Ø¹Ø¨ÙˆØ± Ø§Ø´ØªØ¨Ø§Ù‡ Ø§Ø³Øª", 401);
   }
 
   const token = generateToken(user.id, user.role, user.permissions ?? []);
@@ -123,7 +122,7 @@ export const getMe = asyncHandler(async (req: AuthRequest, res: Response) => {
   const user = await User.findById(req.user?.id).select("-password");
 
   if (!user) {
-    throw new AppError("کاربر پیدا نشد", 404);
+    throw new AppError("Ú©Ø§Ø±Ø¨Ø± Ù¾ÛŒØ¯Ø§ Ù†Ø´Ø¯", 404);
   }
 
   return res.json(user);

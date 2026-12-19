@@ -1,4 +1,4 @@
-import type { Response } from "express";
+﻿import type { Response } from "express";
 import type { AuthRequest } from "../middlewares/auth.middlewares.js";
 import { Wallet } from "../models/wallet.model.js";
 import { Transaction } from "../models/transaction.model.js";
@@ -27,7 +27,6 @@ export const getWallet = asyncHandler(
       userId: wallet.userId,
       amountToman: wallet.amountToman.toString(),
       amountUSDT: wallet.amountUSDT.toString(),
-      transactions: wallet.transactions,
       createdAt: wallet.createdAt,
       updatedAt: wallet.updatedAt,
     });

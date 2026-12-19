@@ -266,7 +266,6 @@ export async function createDeposit(
         newBalance.toFixed(0),
       );
 
-      wallet.transactions.push(transactionId);
 
       await wallet.save({ session });
 

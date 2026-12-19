@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>حسابداری سیستم | پنل مدیریت</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@100..900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="accounting.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">پنل مدیریت</p>
+        <h1>حسابداری سیستم</h1>
+        <p class="muted">دفتر کل، تراز آزمایشی و تطبیق موجودی کیف پول‌ها</p>
+      </div>
+      <div class="actions">
+        <a class="button secondary" href="/index.html">بازگشت به داشبورد</a>
+        <button class="button" id="refresh-btn">بروزرسانی گزارش</button>
+      </div>
+    </header>
+
+    <section id="alert" class="alert info">در حال دریافت گزارش حسابداری...</section>
+
+    <section class="cards" aria-label="خلاصه حسابداری">
+      <article class="metric"><span>جمع بدهکار</span><strong id="total-debit">—</strong><small>تومان</small></article>
+      <article class="metric"><span>جمع بستانکار</span><strong id="total-credit">—</strong><small>تومان</small></article>
+      <article class="metric"><span>اختلاف تراز</span><strong id="trial-difference">—</strong><small>تومان</small></article>
+      <article class="metric"><span>وضعیت تراز</span><strong id="trial-status">—</strong><small>تراز آزمایشی</small></article>
+    </section>
+
+    <section class="section-grid">
+      <article class="panel">
+        <div class="panel-heading"><h2>وضعیت مالی</h2><span id="equation-status" class="pill">—</span></div>
+        <div class="data-list">
+          <div><span>دارایی‌ها</span><b id="assets">—</b></div>
+          <div><span>بدهی‌ها</span><b id="liabilities">—</b></div>
+          <div><span>سرمایه ثبت‌شده</span><b id="equity">—</b></div>
+          <div><span>درآمد</span><b id="revenue">—</b></div>
+          <div><span>هزینه</span><b id="expenses">—</b></div>
+          <div><span>سود / زیان</span><b id="profit">—</b></div>
+          <div class="emphasis"><span>دارایی منهای بدهی</span><b id="net-position">—</b></div>
+        </div>
+        <p class="hint">مثبت یعنی دارایی بیشتر از بدهی و منفی یعنی بدهی بیشتر از دارایی. برای صحت حسابداری، تراز بدهکار/بستانکار و معادله حسابداری باید صفر اختلاف داشته باشند؛ مانده خالص لزوماً صفر نیست چون سرمایه و سود/زیان هم وجود دارد.</p>
+      </article>
+
+      <article class="panel">
+        <div class="panel-heading"><h2>تطبیق کیف پول و دفتر کل</h2><span id="wallet-status" class="pill">—</span></div>
+        <div class="data-list">
+          <div><span>تعداد کیف پول‌ها</span><b id="wallet-count">—</b></div>
+          <div><span>موجودی تومان کیف پول‌ها</span><b id="wallet-toman">—</b></div>
+          <div><span>بدهی تومانی دفتر کل</span><b id="ledger-toman">—</b></div>
+          <div><span>اختلاف تومان</span><b id="diff-toman">—</b></div>
+          <div class="divider"></div>
+          <div><span>موجودی USDT کیف پول‌ها</span><b id="wallet-usdt">—</b></div>
+          <div><span>بدهی USDT دفتر کل</span><b id="ledger-usdt">—</b></div>
+          <div><span>اختلاف USDT</span><b id="diff-usdt">—</b></div>
+        </div>
+        <p class="hint">تطبیق فقط وقتی موفق است که مجموع مانده کیف پول‌ها با حساب بدهی کاربران در دفتر کل برابر باشد.</p>
+      </article>
+    </section>
+
+    <section class="panel table-panel">
+      <div class="panel-heading"><h2>دفتر حساب‌ها</h2><span class="muted">مبالغ مانده به تومان مبنای گزارش</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>کد</th><th>نام حساب</th><th>نوع</th><th>ارز</th><th>بدهکار</th><th>بستانکار</th><th>مانده</th><th>سمت مانده</th><th>وضعیت ماهیت</th></tr></thead>
+          <tbody id="accounts-body"><tr><td colspan="9" class="empty">در حال دریافت...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section-grid">
+      <article class="panel">
+        <h2>خلاصه اسناد</h2>
+        <div class="table-wrap"><table><thead><tr><th>نوع سند</th><th>تعداد</th><th>بدهکار (تومان)</th><th>بستانکار (تومان)</th></tr></thead><tbody id="journal-body"><tr><td colspan="4" class="empty">در حال دریافت...</td></tr></tbody></table></div>
+      </article>
+      <article class="panel">
+        <h2>آخرین اسناد حسابداری</h2>
+        <div id="recent-entries" class="recent-list"><p class="empty">در حال دریافت...</p></div>
+      </article>
+    </section>
+    <footer id="updated-at" class="footer"></footer>
+  </main>
+  <script src="accounting.js"></script>
+</body>
+</html>

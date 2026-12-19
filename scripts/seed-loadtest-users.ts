@@ -75,7 +75,7 @@ async function seedLoadTestUsers(): Promise<void> {
             INITIAL_TOMAN_BALANCE,
           ),
           amountUSDT: Types.Decimal128.fromString("0"),
-          transactions: [],
+
         });
 
         await wallet.save();
